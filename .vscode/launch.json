@@ -1,0 +1,23 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug Run: PocketPay.Api",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}/src/PocketPay.Api/PocketPay.Api.csproj",
+            "launchProfileName": "http"
+        },
+        {
+            "name": "C#: PocketPay.UnitTests [PocketPay.UnitTests]",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "E:\\Presentation\\AI-Powered Software Delivery with Harness\\project\\tests\\PocketPay.UnitTests\\PocketPay.UnitTests.csproj",
+            "launchProfileName": "PocketPay.UnitTests",
+            "launchConfigurationId": "PocketPay.UnitTests"
+        }
+    ]
+}
