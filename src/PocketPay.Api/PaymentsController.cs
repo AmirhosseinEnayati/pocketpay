@@ -20,8 +20,8 @@ public sealed class PaymentsController(Payments payments) : ControllerBase
     [HttpGet("wallets/{walletId:guid}/balance")]
     public async Task<IActionResult> Balance(Guid walletId, CancellationToken ct)
     {
-        var wallet = await payments.GetAsync(walletId, ct);
-        return Ok(new { wallet.Id, Balance = decimal.Truncate(wallet.Balance) });
+        var currentWallet = await payments.GetAsync(walletId, ct);
+        return Ok(new { currentWallet.Id, Balance = decimal.Truncate(currentWallet.Balance) });
     }
 
     [HttpPost("transfer-fees")]
