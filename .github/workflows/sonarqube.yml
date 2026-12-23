@@ -1,0 +1,72 @@
+name: SonarQube Cloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: PocketPay SonarQube Analysis
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: sonar-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    env:
+      COVERAGE_DIR: artifacts/test-results/sonar
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install SonarScanner for .NET
+        run: dotnet tool install dotnet-sonarscanner --version 12.2.0 --tool-path "$RUNNER_TEMP/sonar"
+
+      - name: Begin analysis
+        env:
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [[ -z "$SONAR_ORGANIZATION" || -z "$SONAR_PROJECT_KEY" || -z "$SONAR_TOKEN" ]]; then
+            echo "::error::Set the SONAR_ORGANIZATION and SONAR_PROJECT_KEY variables and the SONAR_TOKEN secret."
+            exit 1
+          fi
+          "$RUNNER_TEMP/sonar/dotnet-sonarscanner" begin \
+            /k:"$SONAR_PROJECT_KEY" \
+            /o:"$SONAR_ORGANIZATION" \
+            /d:sonar.host.url=https://sonarcloud.io \
+            /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.cs.vscoveragexml.reportsPaths="$COVERAGE_DIR/**/*.xml"
+
+      - name: Build
+        run: dotnet build PocketPay.sln --configuration Release --no-incremental
+
+      - name: Run tests and collect Microsoft coverage
+        run: |
+          dotnet test PocketPay.sln --configuration Release --no-build \
+            --collect "Code Coverage" --settings coverage.runsettings \
+            --results-directory "$COVERAGE_DIR"
+
+          if [[ ! -d "$COVERAGE_DIR" ]] || [[ -z "$(find "$COVERAGE_DIR" -type f -name '*.xml' -size +0c -print -quit)" ]]; then
+            echo "::error::The test run produced no Microsoft coverage XML reports."
+            exit 1
+          fi
+
+      - name: Publish analysis to SonarQube Cloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: '"$RUNNER_TEMP/sonar/dotnet-sonarscanner" end /d:sonar.token="$SONAR_TOKEN"'
