@@ -39,9 +39,10 @@ public sealed class Wallet
         if (Balance < quote.TotalAmount)
             throw new PaymentException("Insufficient balance including the fee.");
 
-        ValidateMoney(destination.Balance + amount);
+        var destinationBalance = destination.Balance + amount;
+        ValidateMoney(destinationBalance);
         Balance -= quote.TotalAmount;
-        destination.Balance += amount;
+        destination.Balance = destinationBalance;
         return new Transfer(Id, destination.Id, amount, quote.Fee);
     }
 }
