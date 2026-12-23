@@ -21,7 +21,7 @@ public sealed class PaymentsController(Payments payments) : ControllerBase
     public async Task<IActionResult> Balance(Guid walletId, CancellationToken ct)
     {
         var wallet = await payments.GetAsync(walletId, ct);
-        return Ok(new { wallet.Id, wallet.Balance });
+        return Ok(new { wallet.Id, Balance = decimal.Truncate(wallet.Balance) });
     }
 
     [HttpPost("transfer-fees")]
