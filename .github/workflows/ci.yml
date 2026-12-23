@@ -93,26 +93,20 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  sonarqube-analysis:
-    name: SonarQube Analysis
+  analysis-checks:
+    name: Analyse
     needs: test
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
-    uses: ./.github/workflows/sonarqube-analysis.yml
+      pull-requests: read
+      statuses: write
+      actions: write
+    uses: ./.github/workflows/analyse.yml
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
-  codex-code-review:
-    name: Codex Code Review
-    needs: test
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    permissions:
-      pull-requests: read
-    uses: ./.github/workflows/codex-review-check.yml
-
   analyse:
-    needs: [sonarqube-analysis, codex-code-review]
+    needs: analysis-checks
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     permissions: {}
@@ -120,8 +114,8 @@ jobs:
       - name: Require both analyses to succeed
         shell: bash
         env:
-          SONAR_RESULT: ${{ needs.sonarqube-analysis.result }}
-          CODEX_RESULT: ${{ needs.codex-code-review.result }}
+          SONAR_RESULT: ${{ needs.analysis-checks.outputs.sonar }}
+          CODEX_RESULT: ${{ needs.analysis-checks.outputs.codex }}
         run: |
           echo "SonarQube Analysis: $SONAR_RESULT"
           echo "Codex Code Review: $CODEX_RESULT"
