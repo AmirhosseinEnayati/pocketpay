@@ -1,0 +1,59 @@
+name: Codex Code Review
+
+on:
+  workflow_call:
+
+jobs:
+  codex-code-review:
+    name: Check review result
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Wait for the Codex review result
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          retries: 2
+          script: |
+            const pr = context.payload.pull_request;
+            const ref = pr.head.sha;
+            const deadline = Date.now() + 5 * 60_000;
+            core.info(`Waiting for Codex review on ${ref}`);
+
+            while (Date.now() < deadline) {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                ...context.repo, issue_number: pr.number, per_page: 100,
+              });
+              const summary = comments
+                .filter(comment =>
+                  comment.user?.id === 199175422 &&
+                  comment.performed_via_github_app?.slug === 'chatgpt-codex-connector' &&
+                  comment.body?.includes('<!-- codex-pull-request-review-summary -->'))
+                .sort((a, b) => b.updated_at.localeCompare(a.updated_at) || b.id - a.id)[0];
+
+              // The marker is part of the bot's current comment format.
+              const marker = summary?.body.match(/<!-- codex-review-state:v1 (\{[^\r\n]*\}) -->/);
+              let review;
+              if (marker) {
+                try {
+                  review = JSON.parse(marker[1])?.code_review;
+                } catch {
+                  core.warning('Could not parse the Codex review summary.');
+                }
+              }
+
+              if (review?.commit_sha === ref && review.status === 'completed') {
+                if (review.has_unresolved_findings === false) {
+                  core.info(`Codex review passed. ${summary.html_url}`);
+                  return;
+                }
+                if (review.has_unresolved_findings === true) {
+                  core.setFailed(`Codex review has unresolved findings. ${summary.html_url}`);
+                  return;
+                }
+              }
+              await new Promise(resolve => setTimeout(resolve, 10_000));
+            }
+
+            core.setFailed(`Codex did not report a final review result for ${ref} within 5 minutes.`);

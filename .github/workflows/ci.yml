@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -92,15 +93,36 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  analyze:
-    name: Analyze
+  analyse:
+    name: Analyse
     needs: test
+    runs-on: ubuntu-24.04
+    permissions: {}
+    outputs:
+      sonar: ${{ steps.checks.outputs.sonar }}
+      codex: ${{ steps.checks.outputs.codex }}
+    steps:
+      - name: Select analysis checks
+        id: checks
+        shell: bash
+        run: |
+          echo "sonar=${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}" >> "$GITHUB_OUTPUT"
+          echo "codex=${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}" >> "$GITHUB_OUTPUT"
+
+  sonarqube-analysis:
+    name: SonarQube Analysis
+    needs: analyse
+    if: needs.analyse.outputs.sonar == 'true'
     permissions:
       contents: read
-      statuses: read
     uses: ./.github/workflows/sonarqube-analysis.yml
-    with:
-      organization: ${{ vars.SONAR_ORGANIZATION }}
-      project-key: ${{ vars.SONAR_PROJECT_KEY }}
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  codex-code-review:
+    name: Codex Code Review
+    needs: analyse
+    if: needs.analyse.outputs.codex == 'true'
+    permissions:
+      pull-requests: read
+    uses: ./.github/workflows/codex-code-review.yml
