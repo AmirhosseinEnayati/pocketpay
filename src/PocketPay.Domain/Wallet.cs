@@ -2,6 +2,9 @@ namespace PocketPay.Domain;
 
 public sealed class Wallet
 {
+    private const decimal TransferFeeRate = 0.01m;
+    private const decimal MaximumTransferFee = 20_000m;
+
     public Guid Id { get; private set; } = Guid.NewGuid();
     public decimal Balance { get; private set; }
     public bool IsVip { get; private set; }
@@ -29,7 +32,9 @@ public sealed class Wallet
         if (amount == 0)
             throw new PaymentException("Transfer amount must be positive.");
 
-        var fee = IsVip ? 0m : Math.Min(20_000m, decimal.Round(amount * 0.01m, 2, MidpointRounding.AwayFromZero));
+        var fee = IsVip
+            ? 0m
+            : Math.Min(MaximumTransferFee, decimal.Round(amount * TransferFeeRate, 2, MidpointRounding.AwayFromZero));
         return new TransferQuote(amount, fee);
     }
 
