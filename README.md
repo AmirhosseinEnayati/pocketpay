@@ -83,7 +83,7 @@ Quotes do not reserve funds. Transfers require distinct wallets, a positive amou
 dotnet test PocketPay.sln --collect "Code Coverage" --settings coverage.runsettings --logger "trx" --results-directory artifacts/test-results/microsoft
 ```
 
-The test SDK provides the Microsoft Code Coverage collector. Each test project writes a TRX file and a Microsoft coverage XML report under `artifacts/test-results/microsoft/`. For SonarQube, pass the coverage report paths to `sonar.cs.vscoveragexml.reportsPaths`. The artifacts directory is ignored by Git.
+The test SDK provides the Microsoft Code Coverage collector. Each test project writes a TRX file and a Microsoft coverage XML report under `artifacts/test-results/microsoft/`. The artifacts directory is ignored by Git.
 
 For Cobertura output, replace `--collect "Code Coverage"` with `--collect "Code Coverage;Format=Cobertura"` and use a separate results directory.
 
@@ -92,6 +92,28 @@ Integration tests require the .NET 10 SDK and Docker running Linux containers. T
 Testcontainers starts a SQL Server 2025 container for the test class. WebApplicationFactory points the API at the container's PocketPayTest database. The fixture removes the container after the tests. The first run may take longer while Docker downloads the images.
 
 To run only the unit tests without Docker or a database, use `dotnet test tests/PocketPay.UnitTests`.
+
+## SonarQube Cloud
+
+Import the GitHub repository into SonarQube Cloud (EU) and grant its GitHub App access to the repository.
+In the project settings, turn off Automatic Analysis to use GitHub Actions and import test coverage.
+In GitHub, open **Settings → Secrets and variables → Actions** and add these repository entries.
+
+| Name | Type | Value |
+| --- | --- | --- |
+| `SONAR_ORGANIZATION` | Variable | Organization key from SonarQube Cloud |
+| `SONAR_PROJECT_KEY` | Variable | Project key from SonarQube Cloud |
+| `SONAR_TOKEN` | Secret | SonarQube Cloud token with permission to execute analysis |
+
+The **SonarQube Cloud** workflow builds and tests the solution on pushes to `main` and on
+same-repository pull requests targeting `main`. It imports the Microsoft coverage XML from
+`artifacts/test-results/sonar/` with `sonar.cs.vscoveragexml.reportsPaths`.
+Pull requests from forks run the existing PR validation workflow.
+
+After the first analysis of `main`, open a pull request from a branch in this repository.
+Open the PR's **Checks** tab to see the SonarQube Cloud Quality Gate and follow its link to the
+analysis details. The workflow job reports whether the analysis was uploaded. The SonarQube
+Cloud check reports the Quality Gate separately and is informational for merges.
 
 ### Fee-cap regression demo
 
