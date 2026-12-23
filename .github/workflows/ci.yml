@@ -1,0 +1,106 @@
+name: PocketPay CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        shell: bash
+        run: dotnet restore PocketPay.sln
+
+      - name: Build
+        shell: bash
+        run: dotnet build PocketPay.sln --configuration Release --no-restore
+
+      - name: Package build outputs
+        shell: bash
+        run: tar -czf pocketpay-build.tar.gz src/*/bin/Release tests/*/bin/Release
+
+      - name: Upload build outputs
+        uses: actions/upload-artifact@v7
+        with:
+          name: pocketpay-build
+          path: pocketpay-build.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  test:
+    name: Test
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      COVERAGE_DIR: artifacts/test-results/sonar
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        shell: bash
+        run: dotnet restore PocketPay.sln
+
+      - name: Download build outputs
+        uses: actions/download-artifact@v8
+        with:
+          name: pocketpay-build
+
+      - name: Extract build outputs
+        shell: bash
+        run: tar -xzf pocketpay-build.tar.gz
+
+      - name: Run tests and collect coverage
+        shell: bash
+        run: |
+          dotnet test PocketPay.sln --configuration Release --no-build --no-restore \
+            --collect "Code Coverage" --settings coverage.runsettings \
+            --results-directory "$COVERAGE_DIR"
+
+          if [[ ! -d "$COVERAGE_DIR" ]] || [[ -z "$(find "$COVERAGE_DIR" -type f -name '*.xml' -size +0c -print -quit)" ]]; then
+            echo "::error::The test run produced no Microsoft coverage XML reports."
+            exit 1
+          fi
+
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: pocketpay-sonar-coverage
+          path: ${{ env.COVERAGE_DIR }}/**/*.xml
+          if-no-files-found: error
+          overwrite: true
+
+  analyze:
+    name: Analyze
+    needs: test
+    permissions:
+      contents: read
+      statuses: read
+    uses: ./.github/workflows/sonarqube-analysis.yml
+    with:
+      organization: ${{ vars.SONAR_ORGANIZATION }}
+      project-key: ${{ vars.SONAR_PROJECT_KEY }}
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

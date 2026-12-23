@@ -1,21 +1,26 @@
-name: SonarQube Cloud
+name: Analyze
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-    types: [opened, reopened, synchronize]
-
-permissions:
-  contents: read
+  workflow_call:
+    inputs:
+      organization:
+        type: string
+        required: true
+      project-key:
+        type: string
+        required: true
+    secrets:
+      SONAR_TOKEN:
+        required: true
 
 jobs:
-  analyze:
-    name: PocketPay SonarQube Analysis
+  sonarqube:
+    name: SonarQube
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
     concurrency:
       group: sonar-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
@@ -32,14 +37,22 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Install SonarScanner for .NET
+      - name: Install scanner
+        shell: bash
         run: dotnet tool install dotnet-sonarscanner --version 12.2.0 --tool-path "$RUNNER_TEMP/sonar"
+
+      - name: Download coverage reports
+        uses: actions/download-artifact@v8
+        with:
+          name: pocketpay-sonar-coverage
+          path: ${{ env.COVERAGE_DIR }}
 
       - name: Begin analysis
         env:
-          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
-          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ inputs.organization }}
+          SONAR_PROJECT_KEY: ${{ inputs.project-key }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: bash
         run: |
           if [[ -z "$SONAR_ORGANIZATION" || -z "$SONAR_PROJECT_KEY" || -z "$SONAR_TOKEN" ]]; then
             echo "::error::Set the SONAR_ORGANIZATION and SONAR_PROJECT_KEY variables and the SONAR_TOKEN secret."
@@ -53,20 +66,11 @@ jobs:
             /d:sonar.cs.vscoveragexml.reportsPaths="$COVERAGE_DIR/**/*.xml"
 
       - name: Build
+        shell: bash
         run: dotnet build PocketPay.sln --configuration Release --no-incremental
 
-      - name: Run tests and collect Microsoft coverage
-        run: |
-          dotnet test PocketPay.sln --configuration Release --no-build \
-            --collect "Code Coverage" --settings coverage.runsettings \
-            --results-directory "$COVERAGE_DIR"
-
-          if [[ ! -d "$COVERAGE_DIR" ]] || [[ -z "$(find "$COVERAGE_DIR" -type f -name '*.xml' -size +0c -print -quit)" ]]; then
-            echo "::error::The test run produced no Microsoft coverage XML reports."
-            exit 1
-          fi
-
-      - name: Publish analysis to SonarQube Cloud
+      - name: Publish analysis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        shell: bash
         run: '"$RUNNER_TEMP/sonar/dotnet-sonarscanner" end /d:sonar.token="$SONAR_TOKEN"'
