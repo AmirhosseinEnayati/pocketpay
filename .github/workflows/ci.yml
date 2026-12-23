@@ -109,7 +109,7 @@ jobs:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     permissions:
       pull-requests: read
-    uses: ./.github/workflows/codex-code-review.yml
+    uses: ./.github/workflows/codex-review-check.yml
 
   analyse:
     needs: [sonarqube-analysis, codex-code-review]
