@@ -80,11 +80,23 @@ Quotes do not reserve funds. Transfers require distinct wallets, a positive amou
 ## Tests
 
 ```powershell
-dotnet test PocketPay.sln
+dotnet test PocketPay.sln --collect "Code Coverage" --settings coverage.runsettings --logger "trx" --results-directory artifacts/test-results/microsoft
 ```
+
+The test SDK provides the Microsoft Code Coverage collector. Each test project writes a TRX file and a Microsoft coverage XML report under `artifacts/test-results/microsoft/`. For SonarQube, pass the coverage report paths to `sonar.cs.vscoveragexml.reportsPaths`. The artifacts directory is ignored by Git.
+
+For Cobertura output, replace `--collect "Code Coverage"` with `--collect "Code Coverage;Format=Cobertura"` and use a separate results directory.
 
 Integration tests require the .NET 10 SDK and Docker running Linux containers. They do not require LocalDB.
 
 Testcontainers starts a SQL Server 2025 container for the test class. WebApplicationFactory points the API at the container's PocketPayTest database. The fixture removes the container after the tests. The first run may take longer while Docker downloads the images.
 
 To run only the unit tests without Docker or a database, use `dotnet test tests/PocketPay.UnitTests`.
+
+### Fee-cap regression demo
+
+On a disposable local branch, change the fee cap in `src/PocketPay.Domain/Wallet.cs` from `20_000m` to `25_000m`. Run the fee-policy tests with the command below. The case for a transfer of 2,000,001 tomans fails. Restore the cap to `20_000m` and rerun the same command to verify the fix.
+
+```powershell
+dotnet test tests/PocketPay.UnitTests --filter "FullyQualifiedName~QuoteAppliesFeePolicy"
+```

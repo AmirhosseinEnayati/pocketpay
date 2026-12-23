@@ -78,13 +78,14 @@ public sealed class PaymentApiTests(PaymentApi api) : IClassFixture<PaymentApi>,
         Assert.Equal(100 + fee, quote!.TotalAmount);
         Assert.Equal(110, await Balance(source));
         Assert.Equal(5, await Balance(destination));
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PaymentDb>();
+        Assert.False(await db.Transfers.AnyAsync(t => t.SourceWalletId == source));
 
         var result = await client.PostAsJsonAsync("/api/transfers", request);
         Assert.Equal(HttpStatusCode.Created, result.StatusCode);
         Assert.Equal(10 - fee, await Balance(source));
         Assert.Equal(105, await Balance(destination));
-        using var scope = api.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<PaymentDb>();
         var saved = await db.Transfers.SingleAsync(t => t.SourceWalletId == source);
         Assert.Equal(fee, saved.Fee);
         Assert.Equal(destination, saved.DestinationWalletId);
@@ -99,6 +100,34 @@ public sealed class PaymentApiTests(PaymentApi api) : IClassFixture<PaymentApi>,
         Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
         Assert.Equal(100, await Balance(source));
         Assert.Equal(0, await Balance(destination));
+    }
+
+    [Fact]
+    public async Task NegativeInitialBalanceReturnsBadRequest()
+    {
+        using var result = await client.PostAsJsonAsync("/api/wallets", new { initialBalance = -1 });
+        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+    }
+
+    [Fact]
+    public async Task SelfTransferReturnsBadRequestAndPreservesBalance()
+    {
+        var wallet = await Create(100);
+        using var result = await client.PostAsJsonAsync("/api/transfers", new TransferRequest(wallet, wallet, 10));
+        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+        Assert.Equal(100, await Balance(wallet));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(0.001)]
+    public async Task InvalidTransferAmountReturnsBadRequest(decimal amount)
+    {
+        var source = await Create(100);
+        var destination = await Create(0);
+        using var result = await client.PostAsJsonAsync("/api/transfers", new TransferRequest(source, destination, amount));
+        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
     }
 
     [Fact]

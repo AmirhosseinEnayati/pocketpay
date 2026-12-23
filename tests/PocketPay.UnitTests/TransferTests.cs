@@ -25,6 +25,32 @@ public class TransferTests
     public void RejectsInvalidAmount(decimal amount) =>
         Assert.Throws<PaymentException>(() => new Wallet(100).TransferTo(new Wallet(0), amount));
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0.001)]
+    [InlineData(10_000_000_000_000_000L)]
+    public void RejectsInvalidInitialBalance(decimal balance) =>
+        Assert.Throws<PaymentException>(() => new Wallet(balance));
+
+    [Fact]
+    public void RecipientVipStatusDoesNotWaiveSenderFee()
+    {
+        var quote = new Wallet(101).Quote(new Wallet(0, isVip: true), 100);
+        Assert.Equal(1, quote.Fee);
+    }
+
+    [Fact]
+    public void RecipientBalanceOverflowLeavesBothBalancesUnchanged()
+    {
+        const decimal maximumBalance = 9_999_999_999_999_999.99m;
+        var source = new Wallet(101);
+        var destination = new Wallet(maximumBalance);
+
+        Assert.Throws<PaymentException>(() => source.TransferTo(destination, 100));
+        Assert.Equal(101, source.Balance);
+        Assert.Equal(maximumBalance, destination.Balance);
+    }
+
     [Fact]
     public void RejectsSelfTransfer()
     {
