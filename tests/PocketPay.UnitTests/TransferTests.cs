@@ -40,6 +40,19 @@ public class TransferTests
     }
 
     [Fact]
+    public void TransferCanBringRecipientBalanceToMaximum()
+    {
+        const decimal maximumBalance = 9_999_999_999_999_999.99m;
+        var source = new Wallet(101);
+        var destination = new Wallet(maximumBalance - 100);
+
+        source.TransferTo(destination, 100);
+
+        Assert.Equal(0, source.Balance);
+        Assert.Equal(maximumBalance, destination.Balance);
+    }
+
+    [Fact]
     public void RecipientBalanceOverflowLeavesBothBalancesUnchanged()
     {
         const decimal maximumBalance = 9_999_999_999_999_999.99m;
