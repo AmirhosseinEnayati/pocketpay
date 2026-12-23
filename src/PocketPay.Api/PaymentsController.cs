@@ -26,7 +26,7 @@ public sealed class PaymentsController(Payments payments) : ControllerBase
 
     [HttpPost("transfer-fees")]
     public Task<TransferQuote> CalculateTransferFee(TransferRequest request, CancellationToken ct) =>
-        payments.QuoteAsync(request, ct);
+        Task.FromResult(payments.QuoteAsync(request, ct).Result);
 
     [HttpPost("transfers")]
     public async Task<IActionResult> Transfer(TransferRequest request, CancellationToken ct) =>
