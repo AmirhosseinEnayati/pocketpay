@@ -15,6 +15,9 @@ jobs:
     outputs:
       state: ${{ steps.gate.outputs.state }}
       sha: ${{ steps.gate.outputs.sha }}
+      head-repository-id: ${{ steps.gate.outputs.head-repository-id }}
+      head-ref: ${{ steps.gate.outputs.head-ref }}
+      pr-created-at: ${{ steps.gate.outputs.pr-created-at }}
     if: >-
       github.event_name == 'pull_request_target' ||
       (github.event.issue.pull_request &&
@@ -86,6 +89,9 @@ jobs:
             core.info(`Codex Review Gate for ${pr.head.sha}: ${state}`);
             core.setOutput('state', state);
             core.setOutput('sha', pr.head.sha);
+            core.setOutput('head-repository-id', pr.head.repo?.id ?? '');
+            core.setOutput('head-ref', pr.head.ref);
+            core.setOutput('pr-created-at', pr.created_at);
 
   refresh-review:
     needs: publish-status
@@ -104,6 +110,10 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
           HEAD_SHA: ${{ needs.publish-status.outputs.sha }}
+          HEAD_REPOSITORY_ID: ${{ needs.publish-status.outputs.head-repository-id }}
+          HEAD_REF: ${{ needs.publish-status.outputs.head-ref }}
+          PR_CREATED_AT: ${{ needs.publish-status.outputs.pr-created-at }}
+          BASE_REPOSITORY_ID: ${{ github.repository_id }}
           REVIEW_STATE: ${{ needs.publish-status.outputs.state }}
         with:
           script: |
@@ -111,8 +121,17 @@ jobs:
               ...context.repo, workflow_id: 'ci.yml', event: 'pull_request',
               head_sha: process.env.HEAD_SHA,
             });
+            const { HEAD_REPOSITORY_ID, HEAD_REF, PR_CREATED_AT, BASE_REPOSITORY_ID } = process.env;
             const run = data.workflow_runs.find(candidate =>
-              candidate.pull_requests.some(pr => pr.number === context.issue.number));
+              candidate.pull_requests.some(pr => pr.number === context.issue.number))
+              // GitHub can omit PR associations for forks. Exclude runs from
+              // other forks, other branches, or earlier PRs reusing the branch.
+              ?? data.workflow_runs.find(candidate =>
+                HEAD_REPOSITORY_ID && HEAD_REPOSITORY_ID !== BASE_REPOSITORY_ID &&
+                candidate.pull_requests.length === 0 &&
+                String(candidate.head_repository?.id) === HEAD_REPOSITORY_ID &&
+                candidate.head_branch === HEAD_REF &&
+                candidate.created_at >= PR_CREATED_AT);
             if (!run) return;
 
             // A review can finish while SonarQube is still running. GitHub only
