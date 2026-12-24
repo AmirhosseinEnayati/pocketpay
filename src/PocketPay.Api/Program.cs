@@ -28,7 +28,7 @@ builder.Services.AddScoped<Payments>();
 builder.Services.AddScoped<IPaymentStore>(sp => sp.GetRequiredService<PaymentDb>());
 builder.Services.AddDbContext<PaymentDb>((sp, options) =>
     options.UseSqlServer(sp.GetRequiredService<IConfiguration>().GetConnectionString("PocketPay")
-        ?? @"Server=(localdb)\MSSQLLocalDB;Database=PocketPay;Integrated Security=true;TrustServerCertificate=true"));
+        ?? @"Server=(localdb)\MSSQLLocalDB;Database=PocketPay;Integrated Security=true;TrustServerCertificate=true;Password=DemoOnly!q7V4"));
 
 var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
