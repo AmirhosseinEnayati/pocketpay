@@ -1,0 +1,70 @@
+name: SonarQube
+
+on:
+  workflow_call:
+    inputs:
+      coverage-artifact:
+        required: true
+        type: string
+    secrets:
+      SONAR_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TEST_RESULTS_DIR: artifacts/test-results/ci
+
+jobs:
+  sonarqube:
+    name: Scan and publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: sonar-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Download test coverage
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.coverage-artifact }}
+          path: ${{ env.TEST_RESULTS_DIR }}
+
+      - name: Install SonarScanner for .NET
+        run: dotnet tool install dotnet-sonarscanner --version 12.2.0 --tool-path "$RUNNER_TEMP/sonar"
+
+      - name: Begin analysis
+        env:
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [[ -z "$SONAR_ORGANIZATION" || -z "$SONAR_PROJECT_KEY" || -z "$SONAR_TOKEN" ]]; then
+            echo "::error::Set the SONAR_ORGANIZATION and SONAR_PROJECT_KEY variables and the SONAR_TOKEN secret."
+            exit 1
+          fi
+          "$RUNNER_TEMP/sonar/dotnet-sonarscanner" begin \
+            /k:"$SONAR_PROJECT_KEY" \
+            /o:"$SONAR_ORGANIZATION" \
+            /d:sonar.host.url=https://sonarcloud.io \
+            /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.cs.vscoveragexml.reportsPaths="$TEST_RESULTS_DIR/**/*.xml"
+
+      - name: Build under SonarScanner
+        run: dotnet build PocketPay.sln --configuration Release --no-incremental
+
+      - name: Publish analysis to SonarQube Cloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: '"$RUNNER_TEMP/sonar/dotnet-sonarscanner" end /d:sonar.token="$SONAR_TOKEN"'

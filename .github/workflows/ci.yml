@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      dotnet-version: ${{ steps.sdk.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Record .NET SDK version
+        id: sdk
+        run: echo "version=$(dotnet --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore dependencies
+        run: dotnet restore PocketPay.sln
+
+      - name: Build
+        run: dotnet build PocketPay.sln --configuration Release --no-restore
+
+      - name: Package build outputs
+        shell: bash
+        run: |
+          find src tests -type d -path '*/bin/Release' -prune -print0 |
+            tar -czf "$RUNNER_TEMP/pocketpay-build.tar.gz" --null --files-from=-
+
+      - name: Upload build outputs
+        uses: actions/upload-artifact@v7
+        with:
+          name: pocketpay-build
+          path: ${{ runner.temp }}/pocketpay-build.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  test:
+    name: Test
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      TEST_RESULTS_DIR: artifacts/test-results/ci
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ needs.build.outputs.dotnet-version }}
+
+      - name: Restore test dependencies
+        run: dotnet restore PocketPay.sln
+
+      - name: Download build outputs
+        uses: actions/download-artifact@v8
+        with:
+          name: pocketpay-build
+          path: ${{ runner.temp }}
+
+      - name: Extract build outputs
+        run: tar -xzf "$RUNNER_TEMP/pocketpay-build.tar.gz"
+
+      - name: Test
+        shell: bash
+        run: |
+          dotnet test PocketPay.sln --configuration Release --no-build \
+            --collect 'Code Coverage' --settings coverage.runsettings \
+            --results-directory "$TEST_RESULTS_DIR"
+
+          if [[ ! -d "$TEST_RESULTS_DIR" ]] || [[ -z "$(find "$TEST_RESULTS_DIR" -type f -name '*.xml' -size +0c -print -quit)" ]]; then
+            echo '::error::The test run produced no Microsoft coverage XML reports.'
+            exit 1
+          fi
+
+      - name: Upload test coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pocketpay-test-results
+          path: ${{ env.TEST_RESULTS_DIR }}
+          if-no-files-found: warn
+          overwrite: true
+
+  sonarqube:
+    name: analyse - SonarQube
+    needs: test
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    uses: ./.github/workflows/sonarqube.yml
+    with:
+      coverage-artifact: pocketpay-test-results
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
