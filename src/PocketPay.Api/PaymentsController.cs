@@ -28,6 +28,10 @@ public sealed class PaymentsController(Payments payments) : ControllerBase
     public Task<TransferQuote> CalculateTransferFee(TransferRequest request, CancellationToken ct) =>
         payments.QuoteAsync(request, ct);
 
+    [HttpPost("transfer-fees/batch")]
+    public Task<IReadOnlyList<TransferQuote>> CalculateTransferFees(TransferRequest[] requests, CancellationToken ct) =>
+        payments.QuoteBatchAsync(requests, ct);
+
     [HttpPost("transfers")]
     public async Task<IActionResult> Transfer(TransferRequest request, CancellationToken ct) =>
         StatusCode(StatusCodes.Status201Created, await payments.TransferAsync(request, ct));

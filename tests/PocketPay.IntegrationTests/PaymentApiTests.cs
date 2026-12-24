@@ -92,6 +92,28 @@ public sealed class PaymentApiTests(PaymentApi api) : IClassFixture<PaymentApi>,
     }
 
     [Fact]
+    public async Task BatchQuotesPreserveRequestOrderAndBalances()
+    {
+        var source = await Create(1000);
+        var firstDestination = await Create(5);
+        var secondDestination = await Create(10);
+        TransferRequest[] requests =
+        [
+            new(source, firstDestination, 100),
+            new(source, secondDestination, 200)
+        ];
+
+        using var result = await client.PostAsJsonAsync("/api/transfer-fees/batch", requests);
+
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        var quotes = await result.Content.ReadFromJsonAsync<TransferQuote[]>();
+        Assert.Equal(new[] { new TransferQuote(100, 1), new TransferQuote(200, 2) }, quotes);
+        Assert.Equal(1000, await Balance(source));
+        Assert.Equal(5, await Balance(firstDestination));
+        Assert.Equal(10, await Balance(secondDestination));
+    }
+
+    [Fact]
     public async Task FailedTransferDoesNotChangeBalances()
     {
         var source = await Create(100);
