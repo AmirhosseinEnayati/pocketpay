@@ -23,8 +23,6 @@ public sealed class Wallet
 
     public TransferQuote Quote(Wallet destination, decimal amount)
     {
-        if (Id == destination.Id)
-            throw new PaymentException("Source and destination must differ.");
         ValidateMoney(amount);
         if (amount == 0)
             throw new PaymentException("Transfer amount must be positive.");
