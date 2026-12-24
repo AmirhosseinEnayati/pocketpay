@@ -1,0 +1,27 @@
+name: Codex Review Gate
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, converted_to_draft, ready_for_review]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request &&
+       github.event.comment.user.id == 199175422 &&
+       contains(github.event.comment.body, 'codex-review-state:v1'))
+    concurrency:
+      group: codex-review-gate-${{ github.event.number || github.event.issue.number }}
+    permissions:
+      issues: read
+      pull-requests: read
+      statuses: write
+    uses: ./.github/workflows/codex-code-review.yml
+    with:
+      publish-status: true

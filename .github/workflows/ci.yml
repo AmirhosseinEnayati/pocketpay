@@ -5,11 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, edited, converted_to_draft, ready_for_review]
-  issue_comment:
-    types: [created, edited, deleted]
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -119,16 +115,11 @@ jobs:
   codex-code-review:
     name: analyse - Codex Code Review
     needs: test
-    # Review events skip Test, but still need to publish the review status.
-    if: ${{
-      !cancelled() &&
-      (github.event_name == 'pull_request_target' ||
-       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-        github.event.comment.user.id == 199175422 &&
-        contains(github.event.comment.body, 'codex-review-state:v1')))
-      }}
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
     permissions:
       issues: read
       pull-requests: read
-      statuses: write
     uses: ./.github/workflows/codex-code-review.yml
