@@ -111,15 +111,3 @@ jobs:
       coverage-artifact: pocketpay-test-results
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-
-  codex-code-review:
-    name: analyse - Codex Code Review
-    needs: test
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft
-    permissions:
-      issues: read
-      pull-requests: read
-    uses: ./.github/workflows/codex-code-review.yml
