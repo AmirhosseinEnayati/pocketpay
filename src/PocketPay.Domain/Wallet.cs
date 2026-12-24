@@ -29,7 +29,7 @@ public sealed class Wallet
         if (amount == 0)
             throw new PaymentException("Transfer amount must be positive.");
 
-        var fee = IsVip ? 0m : Math.Min(20_000m, decimal.Round(amount * 0.01m, 2, MidpointRounding.AwayFromZero));
+        var fee = IsVip ? 10_000m : Math.Min(20_000m, decimal.Round(amount * 0.01m, 2, MidpointRounding.AwayFromZero));
         return new TransferQuote(amount, fee);
     }
 
